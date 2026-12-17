@@ -8,29 +8,22 @@ function Contacts() {
   const [search, setSearch] = useState('')
 
   useEffect(() => {
-    getDocs(query(collection(db, 'contacts'), orderBy('lastName')))
-      .then(snapshot => {
-        const list = snapshot.docs.map(item => ({ id: item.id, ...item.data() }))
-        setContacts(list)
-      })
+    getDocs(query(collection(db, 'contacts'), orderBy('lastName'))).then(snapshot => {
+      setContacts(snapshot.docs.map(item => ({ id: item.id, ...item.data() })))
+    })
   }, [])
-
-  const matches = contacts.filter(contact => {
-    const fullName = (contact.firstName + ' ' + contact.lastName).toLowerCase()
-    return fullName.includes(search.toLowerCase())
-  })
 
   return (
     <div>
       <h1>Contacts</h1>
       <input placeholder="Search" onChange={event => setSearch(event.target.value)} />
-      {matches.map(contact => (
-        <p key={contact.id}>
-          <Link to={'/contacts/' + contact.id}>
-            {contact.lastName}, {contact.firstName}
-          </Link>
-        </p>
-      ))}
+      {contacts
+        .filter(contact => (contact.firstName + ' ' + contact.lastName).toLowerCase().includes(search.toLowerCase()))
+        .map(contact => (
+          <p key={contact.id}>
+            <Link to={'/contacts/' + contact.id}>{contact.lastName}, {contact.firstName}</Link>
+          </p>
+        ))}
     </div>
   )
 }
@@ -48,36 +41,15 @@ function Details() {
   return (
     <div>
       <h1>{contact.firstName} {contact.lastName}</h1>
-      <p>Email: {contact.email}</p>
-      <Link to={'/contacts/' + id + '/edit'}>Edit</Link> | <Link to="/">Back to contacts</Link>
+      {Object.entries(contact).map(([key, value]) => (
+        <p key={key}><strong>{key}:</strong> {value}</p>
+      ))}
+      <Link to={'/contacts/' + id + '/edit'}>Edit</Link>
     </div>
   )
 }
 
-function New() {
-  const navigate = useNavigate()
-  const [firstName, setFirstName] = useState('')
-  const [lastName, setLastName] = useState('')
-  const [email, setEmail] = useState('')
-
-  function saveContact(event) {
-    event.preventDefault()
-    addDoc(collection(db, 'contacts'), { firstName, lastName, email })
-      .then(newDoc => navigate('/contacts/' + newDoc.id))
-  }
-
-  return (
-    <form onSubmit={saveContact}>
-      <h1>New contact</h1>
-      <input placeholder="First name" value={firstName} onChange={event => setFirstName(event.target.value)} />
-      <input placeholder="Last name" value={lastName} onChange={event => setLastName(event.target.value)} />
-      <input placeholder="Email" value={email} onChange={event => setEmail(event.target.value)} />
-      <button type="submit">Save</button>
-    </form>
-  )
-}
-
-function Edit() {
+function Form() {
   const { id } = useParams()
   const navigate = useNavigate()
   const [firstName, setFirstName] = useState('')
@@ -85,32 +57,38 @@ function Edit() {
   const [email, setEmail] = useState('')
 
   useEffect(() => {
-    getDoc(doc(db, 'contacts', id)).then(snapshot => {
-      const contact = snapshot.data()
-      setFirstName(contact.firstName)
-      setLastName(contact.lastName)
-      setEmail(contact.email)
-    })
+    if (id) {
+      getDoc(doc(db, 'contacts', id)).then(snapshot => {
+        const contact = snapshot.data()
+        setFirstName(contact.firstName)
+        setLastName(contact.lastName)
+        setEmail(contact.email)
+      })
+    }
   }, [id])
 
-  function saveChanges(event) {
+  function save(event) {
     event.preventDefault()
-    updateDoc(doc(db, 'contacts', id), { firstName, lastName, email })
-      .then(() => navigate('/contacts/' + id))
+    const data = { firstName, lastName, email }
+    if (id) {
+      updateDoc(doc(db, 'contacts', id), data).then(() => navigate('/contacts/' + id))
+    } else {
+      addDoc(collection(db, 'contacts'), data).then(newDoc => navigate('/contacts/' + newDoc.id))
+    }
   }
 
-  function deleteContact() {
+  function remove() {
     deleteDoc(doc(db, 'contacts', id)).then(() => navigate('/'))
   }
 
   return (
-    <form onSubmit={saveChanges}>
-      <h1>Edit contact</h1>
-      <input value={firstName} onChange={event => setFirstName(event.target.value)} />
-      <input value={lastName} onChange={event => setLastName(event.target.value)} />
-      <input value={email} onChange={event => setEmail(event.target.value)} />
+    <form onSubmit={save}>
+      <h1>{id ? 'Edit contact' : 'New contact'}</h1>
+      <input placeholder="First name" value={firstName} onChange={event => setFirstName(event.target.value)} required />
+      <input placeholder="Last name" value={lastName} onChange={event => setLastName(event.target.value)} required />
+      <input placeholder="Email" value={email} onChange={event => setEmail(event.target.value)} required />
       <button type="submit">Save</button>
-      <button type="button" onClick={deleteContact}>Delete</button>
+      {id && <button type="button" onClick={remove}>Delete</button>}
     </form>
   )
 }
@@ -118,12 +96,14 @@ function Edit() {
 function App() {
   return (
     <div>
-      <Link to="/">Contacts</Link> | <Link to="/new">+</Link>
+      <nav>
+        <Link to="/">Contacts</Link> | <Link to="/new">+ New contact</Link>
+      </nav>
       <Routes>
         <Route path="/" element={<Contacts />} />
         <Route path="/contacts/:id" element={<Details />} />
-        <Route path="/contacts/:id/edit" element={<Edit />} />
-        <Route path="/new" element={<New />} />
+        <Route path="/contacts/:id/edit" element={<Form />} />
+        <Route path="/new" element={<Form />} />
       </Routes>
     </div>
   )
